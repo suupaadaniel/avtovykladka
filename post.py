@@ -2,9 +2,12 @@
 """Публикует один следующий рилс из schedule.csv, если его время уже наступило."""
 import csv, datetime as dt, json, os, sys, time, urllib.parse, urllib.request
 
-API = "https://graph.instagram.com/v23.0"
-TOKEN = os.environ["IG_TOKEN"]
+TOKEN = os.environ["IG_TOKEN"].strip()
+IG_USER_ID = "17841480000477514"  # dani_elespe
+# Ключ Instagram Login (IGAA...) -> graph.instagram.com, ключ Meta (EAA...) -> graph.facebook.com
+API = "https://graph.instagram.com/v23.0" if TOKEN.startswith("IG") else "https://graph.facebook.com/v23.0"
 PAGES = os.environ["PAGES_URL"].rstrip("/")
+DRY = os.environ.get("DRY_RUN") == "1"  # тест: проверить ключ и видео, не публикуя
 
 def call(method, path, **params):
     params["access_token"] = TOKEN
@@ -23,15 +26,14 @@ def call(method, path, **params):
 posted = set(open("posted.txt").read().split())
 now = dt.datetime.now(dt.timezone.utc)
 due = [r for r in csv.DictReader(open("schedule.csv"))
-       if r["file"] not in posted and dt.datetime.fromisoformat(r["time"]) <= now]
+       if r["file"] not in posted and (DRY or dt.datetime.fromisoformat(r["time"]) <= now)]
 if not due:
     print("Нечего публиковать сейчас"); sys.exit(0)
 item = due[0]
 caption = open("caption.txt", encoding="utf-8").read().strip()
 video_url = f"{PAGES}/videos/{item['file']}"
-me = call("GET", "/me", fields="user_id,username")
-uid = me.get("user_id") or me["id"]
-print(f"Аккаунт: {me.get('username')}, ролик: {item['file']}")
+uid = IG_USER_ID
+print(f"Ролик: {item['file']} -> {video_url}")
 c = call("POST", f"/{uid}/media", media_type="REELS", video_url=video_url,
          caption=caption, share_to_feed="true")
 cid = c["id"]
@@ -43,6 +45,8 @@ for _ in range(60):
     time.sleep(10)
 else:
     sys.exit("Instagram слишком долго обрабатывает видео")
+if DRY:
+    print("ТЕСТ ПРОЙДЕН: ключ работает, Instagram принял видео. Публикация не выполнялась."); sys.exit(0)
 res = call("POST", f"/{uid}/media_publish", creation_id=cid)
 print("Опубликовано, id:", res.get("id"))
 with open("posted.txt", "a") as f: f.write(item["file"] + "\n")
