@@ -4,6 +4,11 @@ on:
     # 9:00, 12:00, 15:00, 18:00, 21:00 по Еревану (UTC+4)
     - cron: "3 5,8,11,14,17 * * *"
   workflow_dispatch:
+    inputs:
+      test:
+        description: "Тест без публикации"
+        type: boolean
+        default: true
 permissions:
   contents: write
 concurrency: post
@@ -17,6 +22,7 @@ jobs:
       - name: Публикация
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          DRY_RUN: ${{ inputs.test && '1' || '' }}
           PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: python3 post.py
       - name: Отметить опубликованное
